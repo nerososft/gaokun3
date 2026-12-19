@@ -7,6 +7,7 @@ REPO_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
 DISTRO="${1:-}"
 DESKTOP="${2:-}"
+TRANQUILOS_IMAGE="${TRANQUILOS_IMAGE:-}"
 
 if [[ ( "$DISTRO" != "ubuntu" && "$DISTRO" != "debian" && "$DISTRO" != "fedora" && "$DISTRO" != "arch" ) || ( "$DESKTOP" != "gnome" && "$DESKTOP" != "kde" && "$DESKTOP" != "minimal" ) ]]; then
   echo "Supported targets: ubuntu|debian|fedora|arch with gnome|kde|minimal (got: '$DISTRO' '$DESKTOP')." >&2
@@ -23,9 +24,19 @@ if [[ "$(uname -s)" != "Linux" || "$(uname -m)" != "aarch64" ]]; then
   exit 1
 fi
 
+if [[ -n "$TRANQUILOS_IMAGE" ]]; then
+  [[ -f "$TRANQUILOS_IMAGE" ]] || { echo "TranquilOS image not found: $TRANQUILOS_IMAGE" >&2; exit 1; }
+  TRANQUILOS_IMAGE="$(cd -- "$(dirname -- "$TRANQUILOS_IMAGE")" && pwd)/$(basename -- "$TRANQUILOS_IMAGE")"
+fi
+
 for cmd in parted losetup mkfs.vfat mkfs.ext4 blkid rsync sha256sum zstd chroot mount umount python3; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd" >&2; exit 1; }
 done
+if [[ -n "$TRANQUILOS_IMAGE" ]]; then
+  for cmd in mcopy mdir minfo mmd mtype; do
+    command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required tool: $cmd (install mtools)" >&2; exit 1; }
+  done
+fi
 
 WORKDIR="${WORKDIR:-$REPO_DIR/out}"
 mkdir -p "$WORKDIR"
@@ -74,7 +85,15 @@ case "$DISTRO" in
   arch)   DISTRO_VERSION="$ARCH_VERSION" ;;
 esac
 
-IMAGE_NAME="${DISTRO}-${DISTRO_VERSION}-${DESKTOP}-gaokun3-${KREL}"
+IMAGE_VARIANT=""
+PARTITION_TABLE="gpt"
+TRANQUILOS_SHA256=""
+if [[ -n "$TRANQUILOS_IMAGE" ]]; then
+  IMAGE_VARIANT="-tranquilos"
+  PARTITION_TABLE="gpt+hybrid-mbr"
+  TRANQUILOS_SHA256="$(sha256sum "$TRANQUILOS_IMAGE" | cut -d' ' -f1)"
+fi
+IMAGE_NAME="${DISTRO}-${DISTRO_VERSION}-${DESKTOP}-gaokun3-${KREL}${IMAGE_VARIANT}"
 IMAGE_RAW="$ARTIFACTS_DIR/${IMAGE_NAME}.img"
 IMAGE_ZST="${IMAGE_RAW}.zst"
 MANIFEST_FILE="$ARTIFACTS_DIR/${IMAGE_NAME}.manifest.txt"
@@ -328,6 +347,11 @@ if [[ "$DISTRO" == "fedora" && -f /etc/selinux/targeted/contexts/files/file_cont
 fi
 CHROOT_EOF
 
+if [[ -n "$TRANQUILOS_IMAGE" && "$DISTRO" == ubuntu && "$DESKTOP" == gnome ]]; then
+  echo "==> Installing the Reboot to TranquilOS power menu"
+  python3 "$REPO_DIR/scripts/tranquilos-image.py" power-menu "$MNT"
+fi
+
 echo "==> Installing systemd-boot"
 SD_BOOT_EFI="$MNT/usr/lib/systemd/boot/efi/systemd-bootaa64.efi"
 [[ -s "$SD_BOOT_EFI" ]] || { echo "Missing systemd-boot EFI binary: $SD_BOOT_EFI" >&2; exit 1; }
@@ -370,6 +394,15 @@ sync
 cleanup
 trap - EXIT
 
+if [[ -n "$TRANQUILOS_IMAGE" ]]; then
+  echo "==> Merging TranquilOS dual boot"
+  MERGED_RAW="${IMAGE_RAW%.img}.merged.img"
+  rm -f "$MERGED_RAW"
+  python3 "$REPO_DIR/scripts/tranquilos-image.py" merge "$IMAGE_RAW" "$TRANQUILOS_IMAGE" "$MERGED_RAW"
+  mv -f "$MERGED_RAW" "$IMAGE_RAW"
+  python3 "$REPO_DIR/scripts/tranquilos-image.py" verify "$IMAGE_RAW"
+fi
+
 if [[ "${SKIP_COMPRESS:-0}" == "1" ]]; then
   echo "==> Skipping zstd compression (SKIP_COMPRESS=1) and writing checksum"
   (
@@ -410,7 +443,7 @@ update_repo_key_sha256=$UPDATE_REPO_KEY_SHA256
 bootloader=systemd-boot
 boot_format=uki
 uki_entry=EFI/Linux/${UKI_FILENAME}
-partition_table=gpt
+partition_table=${PARTITION_TABLE}
 efi_size_mib=${EFI_PART_SIZE_MIB}
 efi_uuid=${EFI_UUID}
 root_size_mib=${ROOT_PART_SIZE_MIB}
@@ -420,6 +453,16 @@ raw_size_bytes=${RAW_SIZE}
 compressed_image=$(basename "$IMAGE_ZST")
 compressed_size_bytes=${ZST_SIZE}
 EOF
+
+if [[ -n "$TRANQUILOS_IMAGE" ]]; then
+  cat >> "$MANIFEST_FILE" <<EOF
+dual_boot=tranquilos
+tranquilos_image_sha256=${TRANQUILOS_SHA256}
+tranquilos_partitions=2:vendor,3:system,4:user
+tranquilos_loader=EFI/TranquilOS/BOOTAA64.EFI
+root_partition=5
+EOF
+fi
 
 if [[ -n "${SUDO_UID:-}" && -n "${SUDO_GID:-}" ]]; then
   chown "$SUDO_UID:$SUDO_GID" "$INVENTORY"

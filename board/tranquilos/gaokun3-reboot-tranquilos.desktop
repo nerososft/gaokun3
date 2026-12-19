@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Reboot to TranquilOS
+Name[zh_CN]=重启到 TranquilOS
+Comment=One-shot reboot into TranquilOS
+Comment[zh_CN]=一次性重启进入 TranquilOS，下次重启回到 Ubuntu
+Exec=/usr/local/bin/gaokun3-reboot-tranquilos-gui
+Icon=system-reboot
+Terminal=false
+Categories=System;Settings;
+Keywords=reboot;tranquilos;boot;重启;
+StartupNotify=true

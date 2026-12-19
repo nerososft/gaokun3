@@ -12,6 +12,7 @@ Usage:
 Optional environment variables:
   WORKDIR            Build output directory (default: ./out)
   CONTAINER_RUNTIME  Container CLI for Fedora rootfs (auto: docker or podman)
+  TRANQUILOS_IMAGE   TranquilOS gaokun3-esp.img to merge into the image stage output
 EOF
 }
 
