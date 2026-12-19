@@ -1,7 +1,7 @@
 {
   "uuid": "reboot-tranquilos@gaokun3.local",
   "name": "Reboot to TranquilOS (Gaokun3)",
-  "description": "Adds a Reboot to TranquilOS entry to the power dropdown in quick settings. The next boot uses the one-shot systemd-boot entry.",
+  "description": "Adds Reboot to TranquilOS (NVMe) and (USB) entries to the power dropdown in quick settings. Each uses a one-shot systemd-boot entry.",
   "shell-version": ["50"],
-  "version": 1
+  "version": 2
 }

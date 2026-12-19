@@ -3,7 +3,10 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 const GUI = '/usr/local/bin/gaokun3-reboot-tranquilos-gui';
-const LABEL = 'Reboot to TranquilOS…';
+const ACTIONS = [
+    { label: 'Reboot to TranquilOS (NVMe)…', entry: 'tranquilos.conf' },
+    { label: 'Reboot to TranquilOS (USB)…', entry: 'tranquilos-usb.conf' },
+];
 
 export default class RebootTranquilosExtension {
     constructor(metadata) {
@@ -11,7 +14,7 @@ export default class RebootTranquilosExtension {
     }
 
     enable() {
-        this._item = null;
+        this._items = [];
         this._menu = null;
         this._openId = 0;
         this._retryId = 0;
@@ -36,9 +39,9 @@ export default class RebootTranquilosExtension {
         if (this._menu && this._openId)
             this._menu.disconnect(this._openId);
         this._openId = 0;
-        if (this._item)
-            this._item.destroy();
-        this._item = null;
+        for (const item of this._items)
+            item.destroy();
+        this._items = [];
         this._menu = null;
     }
 
@@ -68,37 +71,38 @@ export default class RebootTranquilosExtension {
         if (!menu)
             return false;
         this._menu = menu;
-        this._openId = menu.connect('open', () => this._ensureItem());
-        this._ensureItem();
+        this._openId = menu.connect('open', () => this._ensureItems());
+        this._ensureItems();
         return true;
     }
 
-    _ensureItem() {
-        if (this._item)
+    _ensureItems() {
+        if (this._items.length)
             return;
         const menu = this._menu;
-        const item = new PopupMenu.PopupMenuItem(LABEL);
-        item.connect('activate', () => {
-            Main.panel.closeQuickSettings();
-            try {
-                GLib.spawn_command_line_async(GUI);
-            } catch (e) {
-                logError(e, 'reboot-tranquilos: failed to launch dialog');
+        for (const action of ACTIONS) {
+            const item = new PopupMenu.PopupMenuItem(action.label);
+            item.connect('activate', () => {
+                Main.panel.closeQuickSettings();
+                try {
+                    GLib.spawn_command_line_async(`${GUI} --entry ${action.entry}`);
+                } catch (e) {
+                    logError(e, 'reboot-tranquilos: failed to launch dialog');
+                }
+            });
+            item.connect('destroy', () => {
+                this._items = this._items.filter(i => i !== item);
+            });
+            const boxes = menu.box.get_children();
+            let position = boxes.length;
+            for (let i = 0; i < boxes.length; i++) {
+                if (boxes[i] instanceof PopupMenu.PopupSeparatorMenuItem) {
+                    position = i;
+                    break;
+                }
             }
-        });
-        item.connect('destroy', () => {
-            if (this._item === item)
-                this._item = null;
-        });
-        const boxes = menu.box.get_children();
-        let position = boxes.length;
-        for (let i = 0; i < boxes.length; i++) {
-            if (boxes[i] instanceof PopupMenu.PopupSeparatorMenuItem) {
-                position = i;
-                break;
-            }
+            menu.addMenuItem(item, position);
+            this._items.push(item);
         }
-        menu.addMenuItem(item, position);
-        this._item = item;
     }
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import os
 import subprocess
 import sys
@@ -7,22 +8,31 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk
 
-ENTRY = "tranquilos.conf"
-ENTRY_PATH = "/boot/efi/loader/entries/" + ENTRY
-DRY_RUN = "--dry-run" in sys.argv
+ENTRY_DIR = "/boot/efi/loader/entries/"
+ENTRIES = {
+    "tranquilos.conf": {
+        "name": "TranquilOS (NVMe)",
+        "secondary": ("设备将立即重启并进入 TranquilOS（NVMe）。\n"
+                      "这是一次性启动：下次重启会回到 Ubuntu。"),
+    },
+    "tranquilos-usb.conf": {
+        "name": "TranquilOS (USB)",
+        "secondary": ("设备将立即重启并进入 TranquilOS（USB）。\n"
+                      "请确认已插好 TranquilOS 数据 U 盘。\n"
+                      "这是一次性启动：下次重启会回到 Ubuntu。"),
+    },
+}
 
 
-def confirm():
+def confirm(info):
     dialog = Gtk.MessageDialog(
         modal=True,
         message_type=Gtk.MessageType.QUESTION,
         buttons=Gtk.ButtonsType.NONE,
-        text="重启到 TranquilOS？")
-    dialog.format_secondary_text(
-        "设备将立即重启并进入 TranquilOS。\n"
-        "这是一次性启动：下次重启会回到 Ubuntu。")
+        text="重启到 %s？" % info["name"])
+    dialog.format_secondary_text(info["secondary"])
     dialog.add_button("取消", Gtk.ResponseType.CANCEL)
-    button = dialog.add_button("重启到 TranquilOS", Gtk.ResponseType.OK)
+    button = dialog.add_button("重启到 %s" % info["name"], Gtk.ResponseType.OK)
     button.get_style_context().add_class("destructive-action")
     response = dialog.run()
     dialog.destroy()
@@ -41,14 +51,24 @@ def show_error(message):
 
 
 def main():
-    if not os.path.isfile(ENTRY_PATH):
-        show_error("找不到 /boot/efi/loader/entries/tranquilos.conf。\n"
-                   "请先确认 TranquilOS 启动项已安装，且 /boot/efi 已挂载。")
+    parser = argparse.ArgumentParser(
+        description="Reboot to a TranquilOS systemd-boot one-shot entry.")
+    parser.add_argument("--entry", choices=sorted(ENTRIES),
+                        default="tranquilos.conf")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    info = ENTRIES[args.entry]
+    path = ENTRY_DIR + args.entry
+    if not os.path.isfile(path):
+        show_error("找不到 /boot/efi/loader/entries/%s。\n"
+                   "请先确认 TranquilOS 启动项已安装，且 /boot/efi 已挂载。"
+                   % args.entry)
         return 1
-    if not confirm():
+    if not confirm(info):
         return 0
-    command = ["systemctl", "reboot", "--boot-loader-entry=" + ENTRY]
-    if DRY_RUN:
+    command = ["systemctl", "reboot", "--boot-loader-entry=" + args.entry]
+    if args.dry_run:
         print("dry-run:", " ".join(command))
         return 0
     result = subprocess.run(command, capture_output=True, text=True)

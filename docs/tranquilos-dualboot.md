@@ -101,11 +101,14 @@ sudo python3 scripts/tranquilos-image.py install /path/to/gaokun3-esp.img
 ## 电源菜单里的「重启到 TranquilOS」
 
 Ubuntu GNOME 镜像带一个 GNOME Shell 扩展 `reboot-tranquilos@gaokun3.local`：它在顶栏快速
-设置的电源下拉菜单里、Power Off 与分隔线之间加入 `Reboot to TranquilOS…`。点击后
-`/usr/local/bin/gaokun3-reboot-tranquilos-gui` 弹出确认框，确认后执行：
+设置的电源下拉菜单里、Power Off 与分隔线之间加入 `Reboot to TranquilOS (NVMe)…` 与
+`Reboot to TranquilOS (USB)…` 两项。点击后
+`/usr/local/bin/gaokun3-reboot-tranquilos-gui` 带 `--entry tranquilos.conf` 或
+`--entry tranquilos-usb.conf` 弹出确认框，确认后执行：
 
 ```bash
 systemctl reboot --boot-loader-entry=tranquilos.conf
+systemctl reboot --boot-loader-entry=tranquilos-usb.conf
 ```
 
 logind 的 `SetRebootToBootLoaderEntry` 把 `LoaderEntryOneShot` EFI 变量写成
@@ -231,8 +234,8 @@ EDK2 异常处理（符合预期）。
 4. 重启在菜单里选 TranquilOS，确认 Boot logo、桌面、触控与按键；再重启应回到菜单。
 5. 在 TranquilOS 内确认 `/vendor`、`/system`、`/user` 有内容（即 `usb0p2`–`p4` 被正确解析）。
 6. 在 Ubuntu 里 `bootctl list` 应能看到 `tranquilos` 项与 Ubuntu UKI。
-7. 注销重登 Ubuntu 后打开顶栏快速设置 → 电源下拉，应看到 `Reboot to TranquilOS…`；
-   确认后重启进入 TranquilOS，再重启回到 Ubuntu。
+7. 注销重登 Ubuntu 后打开顶栏快速设置 → 电源下拉，应看到 `Reboot to TranquilOS (NVMe)…`
+   和 `Reboot to TranquilOS (USB)…` 两项；确认后重启进入 TranquilOS，再重启回到 Ubuntu。
 
 电源菜单的镜像侧验证（macOS 上用 debugfs 检查已写入的 11 GiB rootfs）：扩展文件、GUI 和
 desktop 文件存在且 uid/gid 为 0，`ubuntu.json` 的 `enabledExtensions` 含
